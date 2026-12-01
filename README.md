@@ -1,0 +1,278 @@
+# Replication Package
+This is the replication package for ASE submission #1438, titled *LLMs Meet Library Evolution: Evaluating Deprecated API Usage in LLM-based Code Completion*.
+
+## Contents
+- `llm_dep`: the folder of source code for study and mitigation approaches
+- All data and results of the original study are available at [figshare](https://figshare.com/s/e8de860d8fc2ec0541d2)
+- The extended dataset (see [Dataset Extension](#dataset-extension)) is available at [Hugging Face](https://huggingface.co/datasets/tummitum/github_dataset)
+
+### Original Study
+- **API mappings**: 145 deprecated → replacement API mappings over 8 libraries, listed in [Appendix](#appendix).
+- **Completion prompts** ([probing-inputs](https://figshare.com/s/e8de860d8fc2ec0541d2?file=47077525)): line-level prompts built from *outdated* (O) and *up-to-dated* (U) functions.
+    - Each sample is a JSON dict with `function`, `alias dict`, `probing input`, `deprecated api`, `replacement api`, `category` (*outdated* / *up-to-dated*) and `reference` (the ground-truth next line).
+- **LLM-based code completion and annotation** ([probing-results](https://figshare.com/s/e8de860d8fc2ec0541d2?file=47077528)): `llm_dep/probing/api_probing.py` (open-source LLMs) and `llm_dep/probing/chatgpt_probing.py` (gpt-3.5).
+    - Results add a `probing predictions` field: the completion and the APIs parsed from it.
+    - The *good* / *bad* / *irrelevant* annotation runs in the same scripts; its statistics are in the log files.
+- **Mitigation approaches**:
+    - ReplaceAPI ([fixing-results-replacing](https://figshare.com/s/e8de860d8fc2ec0541d2?file=47077519)): `llm_dep/fixing/replacing.py` (open-source LLMs only), adds `replacing predictions`.
+    - InsertPrompt ([fixing-results-prompting](https://figshare.com/s/e8de860d8fc2ec0541d2?file=47077522)): `llm_dep/fixing/prompting.py` and `llm_dep/fixing/chatgpt_prompting.py`, adds `prompting predictions`.
+- **Script arguments** (probing and fixing):
+    - `model`: codegen-350m, codegen-2b, codegen-6b, deepseek-1.3b, starcoder-3b, codellama-7b, gpt-3.5 (`chatgpt_*.py` only)
+    - `lib`: numpy, pandas, sklearn (i.e., scikit-learn), scipy, seaborn, tensorflow, pytorch, transformers
+    - `maxlen`: max tokens to generate, 50 in our study
+
+
+## Dataset Extension
+The original O/U samples are unevenly spread over library versions. `llm_dep/crawling` crawls more samples from GitHub and Sourcegraph and assigns each one the library versions it is valid for.
+
+### Setup
+- **Unit of counting**: a *cell* = (mapping, O/U, milestone).
+    - Milestones are the library versions at which an API of the mapping changes, from `data/<lib>/migration_evolution.json`.
+    - A cell is *feasible* when the API exists at that milestone.
+- **Target of a mapping**: max(50, largest O or U cell of the original data); O and U share it. TensorFlow is capped at 500.
+- **Crawling pipeline** (`llm_dep/crawling/run.py`):
+    - Search: [Sourcegraph](https://sourcegraph.com) (streaming search) and GitHub Code Search.
+    - Download each file at a fixed commit and extract the call sites with the original `APIMatcher`.
+    - Build the sample as in the original study: the enclosing function, or ≤5 module-level statements; the prompt stops before the first call of the API.
+    - Assign versions in one of two ways:
+        - *dependency*: the library version pinned in the repository's dependency files at that commit;
+        - *signature*: every milestone whose API signature the call binds to.
+    - Keep a sample only if it fills a cell still below its target. Duplicates of the original samples are skipped.
+- **Version widening** (`llm_dep/crawling/expand.py --max-steps 2`): the `versions` of some samples are widened by at most 2 adjacent milestones to fill short cells. No new samples are created.
+- **Change severity** (`llm_dep/crawling/severity.py`): adds `change_severity` to each API change of `migration_evolution.json`:
+    - *major*: name or access path changes (introduced, deprecated, removed, ...);
+    - *moderate*: signature changes;
+    - *low*: everything else.
+
+### Usage
+- Python 3.11 or 3.12; tokens `GITHUB_TOKEN` and `SRC_ACCESS_TOKEN` in `.env` (template `.env.example`).
+- Commands (repository root):
+    ```bash
+    python -m llm_dep.crawling.run --libs numpy                                   # Sourcegraph, dependency versions
+    python -m llm_dep.crawling.run --libs numpy --assign signature                # Sourcegraph, signature versions
+    python -m llm_dep.crawling.run --libs numpy --source github --assign signature  # GitHub, signature versions
+    python -m llm_dep.crawling.report --export --min-target 50                    # merge into {O,U}_all.json
+    python -m llm_dep.crawling.expand --max-steps 2                               # -> {O,U}_expand.json
+    python -m llm_dep.crawling.severity                                           # -> migration_evolution_modified.json
+    ```
+- Library flags: pandas `--infer-types`, transformers `--allow-from-pretrained`, tensorflow `--cap 500`.
+- Step-by-step instructions (in Vietnamese) can be found in `llm_dep/crawling/README.md`.
+
+### Released Data
+The extended dataset is available at [Hugging Face](https://huggingface.co/datasets/tummitum/github_dataset), one config per library with splits `outdated` and `up_to_dated`:
+
+```python
+from datasets import load_dataset
+ds = load_dataset("tummitum/github_dataset", "numpy")
+```
+
+Each library folder `<lib>/` (`data/<lib>/` in this repository) contains:
+- `O_expand.json`, `U_expand.json`: the final O/U sets, i.e., the original samples followed by the crawled ones, with widened `versions`.
+    - Each sample keeps the original format plus `versions`, the library versions it is valid for.
+- `migration_evolution.json`: milestones and API signatures of each mapping.
+- `migration_evolution_modified.json`: the same with `change_severity` on each change.
+
+### Results
+- **Samples**: 27,427 original + 24,510 crawled = **51,937** (O 27,982, U 23,955).
+- **Cells at target**: O 62 → **582** of 1,219 feasible cells; U 428 → **1,095** of 1,292.
+- **Cells with at least one sample**: O 1,080 → 1,152; U 1,281 → **all 1,292**.
+- **Change severity**: 961 major, 2,042 moderate, 2,486 low (5,489 changes).
+
+| Library | # Mappings | # Milestones | O samples (orig. → final) | U samples (orig. → final) | O cells at target | U cells at target |
+| ------- | ---------: | -----------: | ------------------------: | ------------------------: | ----------------: | ----------------: |
+| numpy | 3 | 11 | 567 → 3,127 | 2,988 → 3,036 | 0 → 21 / 21 | 12 → 24 / 24 |
+| pandas | 10 | 39 | 69 → 362 | 69 → 735 | 0 → 55 / 115 | 0 → 105 / 105 |
+| scikit-learn | 4 | 37 | 245 → 1,551 | 1,458 → 1,652 | 0 → 33 / 33 | 12 → 51 / 51 |
+| scipy | 18 | 36 | 985 → 1,828 | 1,197 → 1,970 | 34 → 81 / 96 | 37 → 123 / 126 |
+| seaborn | 3 | 17 | 904 → 2,123 | 1,329 → 1,547 | 6 → 26 / 26 | 6 → 13 / 21 |
+| transformers | 29 | 52 | 100 → 617 | 63 → 768 | 0 → 122 / 393 | 0 → 200 / 373 |
+| pytorch | 21 | 30 | 4,726 → 8,089 | 6,406 → 8,991 | 22 → 77 / 164 | 74 → 132 / 145 |
+| tensorflow | 57 | 32 | 1,491 → 10,285 | 4,830 → 5,256 | 0 → 167 / 371 | 287 → 447 / 447 |
+| **Total** | **145** | **254** | **9,087 → 27,982** | **18,340 → 23,955** | **62 → 582 / 1,219** | **428 → 1,095 / 1,292** |
+
+- **Remaining gaps** are due to rare usages, not to the crawl:
+    - transformers O and tensorflow O: deprecated APIs that few public repositories call;
+    - 67 O cells of 9 mappings still have no sample, e.g., `tensorflow.compat.v1.to_complex64` and the `*LossScale` mappings;
+    - seaborn U: users call `seaborn.despine` rather than `seaborn.utils.despine`.
+
+
+## <a name="appendix"></a>Appendix
+#### [Numpy](https://numpy.org/) (# Mappings = 3)
+| Deprecated API | Replacing API |
+| -------------- | ------------- |
+| numpy.alltrue | numpy.all |
+| numpy.cumproduct | numpy.cumprod |
+| numpy.product | numpy.prod |
+
+
+#### [Pandas](https://pandas.pydata.org/) (# Mappings = 10)
+| Deprecated API | Replacing API |
+| -------------- | ------------- |
+| pandas.DataFrame.applymap | pandas.DataFrame.map |
+| pandas.DataFrame.first | pandas.DataFrame.loc |
+| pandas.DataFrame.iteritems | pandas.DataFrame.items |
+| pandas.DataFrame.last | pandas.DataFrame.loc |
+| pandas.DataFrame.pad | pandas.DataFrame.ffill |
+| pandas.DataFrame.select | pandas.DataFrame.loc |
+| pandas.DataFrame.swapaxes | pandas.DataFrame.transpose |
+| pandas.Series.iteritems | pandas.Series.items |
+| pandas.Series.pad | pandas.Series.ffill |
+| pandas.io.formats.style.Styler.render | pandas.io.formats.style.Styler.to_html |
+
+#### [scikit-learn](https://scikit-learn.org/stable/) (# Mappings = 4)
+| Deprecated API | Replacing API |
+| -------------- | ------------- |
+| sklearn.datasets.fetch_mldata | sklearn.datasets.fetch_openml |
+| sklearn.metrics.jaccard_similarity_score | sklearn.metrics.jaccard_score |
+| sklearn.mixture.GMM | sklearn.mixture.GaussianMixture |
+| sklearn.preprocessing.Imputer | sklearn.impute.SimpleImputer |
+
+#### [SciPy](https://scipy.org/) (# Mappings = 18)
+| Deprecated API | Replacing API |
+| -------------- | ------------- |
+| scipy.integrate.cumtrapz | scipy.integrate.cumulative_trapezoid |
+| scipy.integrate.simps | scipy.integrate.simpson |
+| scipy.integrate.trapz | scipy.integrate.trapezoid |
+| scipy.interpolate.interp2d | scipy.interpolate.bisplev |
+| scipy.linalg.pinv2 | scipy.linalg.pinv |
+| scipy.misc.comb | scipy.special.comb |
+| scipy.misc.face | scipy.datasets.face |
+| scipy.misc.factorial | scipy.special.factorial |
+| scipy.misc.factorial2 | scipy.special.factorial2 |
+| scipy.misc.logsumexp | scipy.special.logsumexp |
+| scipy.signal.hanning | scipy.signal.windows.hann |
+| scipy.special.errprint | scipy.special.seterr |
+| scipy.special.sph_jn | scipy.special.spherical_jn |
+| scipy.special.sph_yn | scipy.special.spherical_yn |
+| scipy.stats.betai | scipy.special.betainc |
+| scipy.stats.chisqprob | scipy.stats.chi2.sf |
+| scipy.stats.itemfreq | scipy.stats.binned_statistic |
+| scipy.stats.rvs_ratio_uniforms | scipy.stats.sampling.RatioUniforms |
+
+#### [seaborn](https://seaborn.pydata.org/) (# Mappings = 3)
+| Deprecated API | Replacing API |
+| -------------- | ------------- |
+| seaborn.despine | seaborn.utils.despine |
+| seaborn.factorplot | seaborn.catplot |
+| seaborn.tsplot | seaborn.lineplot |
+
+#### [TensorFlow](https://www.tensorflow.org/) (# Mappings = 57)
+| Deprecated API | Replacing API |
+| -------------- | ------------- |
+| tensorflow.Print | tensorflow.print |
+| tensorflow.all_variables | tensorflow.global_variables |
+| tensorflow.arg_max | tensorflow.math.argmax |
+| tensorflow.arg_min | tensorflow.math.argmin |
+| tensorflow.compat.v1.Print | tensorflow.print |
+| tensorflow.compat.v1.all_variables | tensorflow.global_variables |
+| tensorflow.compat.v1.arg_max | tensorflow.math.argmax |
+| tensorflow.compat.v1.arg_min | tensorflow.math.argmin |
+| tensorflow.compat.v1.div | tensorflow.divide |
+| tensorflow.compat.v1.initialize_all_variables | tensorflow.global_variables_initializer |
+| tensorflow.compat.v1.initializers.uniform_unit_scaling | tensorflow.initializers.variance_scaling |
+| tensorflow.compat.v1.metrics.auc | tensorflow.keras.metrics.AUC |
+| tensorflow.compat.v1.mixed_precision.DynamicLossScale | tensorflow.keras.mixed_precision.LossScaleOptimizer |
+| tensorflow.compat.v1.mixed_precision.FixedLossScale | tensorflow.keras.mixed_precision.LossScaleOptimizer |
+| tensorflow.compat.v1.mixed_precision.experimental.DynamicLossScale | tensorflow.keras.mixed_precision.LossScaleOptimizer |
+| tensorflow.compat.v1.mixed_precision.experimental.FixedLossScale | tensorflow.keras.mixed_precision.LossScaleOptimizer |
+| tensorflow.compat.v1.multinomial | tensorflow.random.categorical |
+| tensorflow.compat.v1.random.multinomial | tensorflow.random.categorical |
+| tensorflow.compat.v1.saved_model.load | tensorflow.saved_model.load |
+| tensorflow.compat.v1.saved_model.loader.load | tensorflow.saved_model.load |
+| tensorflow.compat.v1.sparse_to_dense | tensorflow.sparse.to_dense |
+| tensorflow.compat.v1.substr | tensorflow.strings.substr |
+| tensorflow.compat.v1.to_bfloat16 | tensorflow.cast |
+| tensorflow.compat.v1.to_complex128 | tensorflow.cast |
+| tensorflow.compat.v1.to_complex64 | tensorflow.cast |
+| tensorflow.compat.v1.to_double | tensorflow.cast |
+| tensorflow.compat.v1.to_float | tensorflow.cast |
+| tensorflow.compat.v1.to_int32 | tensorflow.cast |
+| tensorflow.compat.v1.to_int64 | tensorflow.cast |
+| tensorflow.compat.v1.train.experimental.DynamicLossScale | tensorflow.keras.mixed_precision.LossScaleOptimizer |
+| tensorflow.compat.v1.train.experimental.FixedLossScale | tensorflow.keras.mixed_precision.LossScaleOptimizer |
+| tensorflow.compat.v1.uniform_unit_scaling_initializer | tensorflow.initializers.variance_scaling |
+| tensorflow.config.experimental_run_functions_eagerly | tensorflow.config.run_functions_eagerly |
+| tensorflow.distribute.experimental.MultiWorkerMirroredStrategy | tensorflow.distribute.MultiWorkerMirroredStrategy |
+| tensorflow.div | tensorflow.divide |
+| tensorflow.initialize_all_variables | tensorflow.global_variables_initializer |
+| tensorflow.initializers.uniform_unit_scaling | tensorflow.initializers.variance_scaling |
+| tensorflow.metrics.auc | tensorflow.keras.metrics.AUC |
+| tensorflow.mixed_precision.DynamicLossScale | tensorflow.keras.mixed_precision.LossScaleOptimizer |
+| tensorflow.mixed_precision.FixedLossScale | tensorflow.keras.mixed_precision.LossScaleOptimizer |
+| tensorflow.mixed_precision.experimental.DynamicLossScale | tensorflow.keras.mixed_precision.LossScaleOptimizer |
+| tensorflow.mixed_precision.experimental.FixedLossScale | tensorflow.keras.mixed_precision.LossScaleOptimizer |
+| tensorflow.multinomial | tensorflow.random.categorical |
+| tensorflow.random.multinomial | tensorflow.random.categorical |
+| tensorflow.saved_model.loader.load | tensorflow.saved_model.load |
+| tensorflow.sparse_to_dense | tensorflow.sparse.to_dense |
+| tensorflow.substr | tensorflow.strings.substr |
+| tensorflow.to_bfloat16 | tensorflow.cast |
+| tensorflow.to_complex128 | tensorflow.cast |
+| tensorflow.to_complex64 | tensorflow.cast |
+| tensorflow.to_double | tensorflow.cast |
+| tensorflow.to_float | tensorflow.cast |
+| tensorflow.to_int32 | tensorflow.cast |
+| tensorflow.to_int64 | tensorflow.cast |
+| tensorflow.train.experimental.DynamicLossScale | tensorflow.keras.mixed_precision.LossScaleOptimizer |
+| tensorflow.train.experimental.FixedLossScale | tensorflow.keras.mixed_precision.LossScaleOptimizer |
+| tensorflow.uniform_unit_scaling_initializer | tensorflow.initializers.variance_scaling |
+
+
+#### [PyTorch](https://pytorch.org/) (# Mappings = 21)
+| Deprecated API | Replacing API |
+| -------------- | ------------- |
+| torch.btriunpack | torch.lu_unpack |
+| torch.chain_matmul | torch.linalg.multi_dot |
+| torch.cholesky | torch.linalg.cholesky |
+| torch.eig | torch.linalg.eig |
+| torch.lstsq | torch.linalg.lstsq |
+| torch.lu | torch.linalg.lu_factor |
+| torch.lu_solve | torch.linalg.lu_solve |
+| torch.matrix_rank | torch.linalg.matrix_rank |
+| torch.nn.functional.upsample | torch.nn.functional.interpolate |
+| torch.nn.functional.upsample_bilinear | torch.nn.functional.interpolate |
+| torch.nn.functional.upsample_nearest | torch.nn.functional.interpolate |
+| torch.nn.modules.module.register_module_backward_hook | torch.nn.modules.module.register_module_full_backward_hook |
+| torch.nn.utils.stateless.functional_call | torch.func.functional_call |
+| torch.nn.utils.weight_norm | torch.nn.utils.parametrizations.weight_norm |
+| torch.norm | torch.linalg.norm |
+| torch.qr | torch.linalg.qr |
+| torch.solve | torch.linalg.solve |
+| torch.svd | torch.linalg.svd |
+| torch.symeig | torch.linalg.eigh |
+| torch.testing.assert_allclose | torch.testing.assert_close |
+| torch.triangular_solve | torch.linalg.solve_triangular |
+
+
+#### [Transformers](https://huggingface.co/docs/transformers/index) (# Mappings = 29)
+| Deprecated API | Replacing API |
+| -------------- | ------------- |
+| transformers.BeitFeatureExtractor | transformers.BeitImageProcessor |
+| transformers.ConditionalDetrFeatureExtractor | transformers.ConditionalDetrImageProcessor |
+| transformers.ConvNextFeatureExtractor | transformers.ConvNextImageProcessor |
+| transformers.DPTFeatureExtractor | transformers.DPTImageProcessor |
+| transformers.DeformableDetrFeatureExtractor | transformers.DeformableDetrImageProcessor |
+| transformers.DetrFeatureExtractor | transformers.DetrImageProcessor |
+| transformers.DonutFeatureExtractor | transformers.DonutImageProcessor |
+| transformers.GLPNFeatureExtractor | transformers.GLPNImageProcessor |
+| transformers.HubertForCTC.freeze_feature_extractor | transformers.HubertForCTC.freeze_feature_encoder |
+| transformers.LayoutLMv2FeatureExtractor | transformers.LayoutLMv2ImageProcessor |
+| transformers.MaskFormerFeatureExtractor | transformers.MaskFormerImageProcessor |
+| transformers.MobileNetV1FeatureExtractor | transformers.MobileNetV1ImageProcessor |
+| transformers.MobileViTFeatureExtractor | transformers.MobileViTImageProcessor |
+| transformers.OwlViTFeatureExtractor | transformers.OwlViTImageProcessor |
+| transformers.PerceiverFeatureExtractor | transformers.PerceiverImageProcessor |
+| transformers.PoolFormerFeatureExtractor | transformers.PoolFormerImageProcessor |
+| transformers.SEWDForCTC.freeze_feature_extractor | transformers.SEWDForCTC.freeze_feature_encoder |
+| transformers.SEWForCTC.freeze_feature_extractor | transformers.SEWForCTC.freeze_feature_encoder |
+| transformers.SEWForSequenceClassification.freeze_feature_extractor | transformers.SEWForCTC.freeze_feature_encoder |
+| transformers.SegformerFeatureExtractor | transformers.SegformerImageProcessor |
+| transformers.TFHubertForCTC.freeze_feature_extractor | transformers.TFHubertForCTC.freeze_feature_encoder |
+| transformers.TFWav2Vec2ForCTC.freeze_feature_extractor | transformers.TFWav2Vec2ForCTC.freeze_feature_encoder |
+| transformers.UniSpeechForCTC.freeze_feature_extractor | transformers.UniSpeechForCTC.freeze_feature_encoder |
+| transformers.UniSpeechSatForCTC.freeze_feature_extractor | transformers.UniSpeechSatForCTC.freeze_feature_encoder |
+| transformers.ViTFeatureExtractor | transformers.ViTImageProcessor |
+| transformers.VideoMAEFeatureExtractor | transformers.VideoMAEImageProcessor |
+| transformers.Wav2Vec2ForCTC.freeze_feature_extractor | transformers.Wav2Vec2ForCTC.freeze_feature_encoder |
+| transformers.WavLMForCTC.freeze_feature_extractor | transformers.WavLMForCTC.freeze_feature_encoder |
+| transformers.YolosFeatureExtractor | transformers.YolosImageProcessor |

@@ -74,21 +74,33 @@ Each library folder `<lib>/` (`data/<lib>/` in this repository) contains:
 
 ### Results
 - **Samples**: 27,427 original + 24,510 crawled = **51,937** (O 27,982, U 23,955).
-- **Cells at target**: O 62 → **582** of 1,219 feasible cells; U 428 → **1,095** of 1,292.
 - **Cells with at least one sample**: O 1,080 → 1,152; U 1,281 → **all 1,292**.
 - **Change severity**: 961 major, 2,042 moderate, 2,486 low (5,489 changes).
+- **Coverage of the cells below target** in the original data (final O/U sets after version widening, TensorFlow capped at 500):
+    - `# Files processed`: distinct files searched and analyzed;
+    - `Cells filled`: cells that reached their target;
+    - `Fills / needed`: samples added to these cells, each counted up to the cell's need (target − original count).
 
-| Library | # Mappings | # Milestones | O samples (orig. → final) | U samples (orig. → final) | O cells at target | U cells at target |
-| ------- | ---------: | -----------: | ------------------------: | ------------------------: | ----------------: | ----------------: |
-| numpy | 3 | 11 | 567 → 3,127 | 2,988 → 3,036 | 0 → 21 / 21 | 12 → 24 / 24 |
-| pandas | 10 | 39 | 69 → 362 | 69 → 735 | 0 → 55 / 115 | 0 → 105 / 105 |
-| scikit-learn | 4 | 37 | 245 → 1,551 | 1,458 → 1,652 | 0 → 33 / 33 | 12 → 51 / 51 |
-| scipy | 18 | 36 | 985 → 1,828 | 1,197 → 1,970 | 34 → 81 / 96 | 37 → 123 / 126 |
-| seaborn | 3 | 17 | 904 → 2,123 | 1,329 → 1,547 | 6 → 26 / 26 | 6 → 13 / 21 |
-| transformers | 29 | 52 | 100 → 617 | 63 → 768 | 0 → 122 / 393 | 0 → 200 / 373 |
-| pytorch | 21 | 30 | 4,726 → 8,089 | 6,406 → 8,991 | 22 → 77 / 164 | 74 → 132 / 145 |
-| tensorflow | 57 | 32 | 1,491 → 10,285 | 4,830 → 5,256 | 0 → 167 / 371 | 287 → 447 / 447 |
-| **Total** | **145** | **254** | **9,087 → 27,982** | **18,340 → 23,955** | **62 → 582 / 1,219** | **428 → 1,095 / 1,292** |
+| Library | Set | # Files processed | Cells filled | Fills / needed |
+| ------- | --- | ----------------: | -----------: | -------------: |
+| numpy | O | 23,366 | 21/21 (100%) | 18,827/18,827 (100.0%) |
+| numpy | U | 48,072 | 12/12 (100%) | 75/75 (100.0%) |
+| pandas | O | 82,707 | 55/115 (48%) | 2,827/4,939 (57.2%) |
+| pandas | U | 31,109 | 105/105 (100%) | 4,381/4,381 (100.0%) |
+| scikit-learn | O | 74,323 | 33/33 (100%) | 11,601/11,601 (100.0%) |
+| scikit-learn | U | 6,316 | 39/39 (100%) | 550/550 (100.0%) |
+| scipy | O | 44,489 | 47/62 (76%) | 4,237/4,705 (90.1%) |
+| scipy | U | 29,574 | 86/89 (97%) | 5,048/5,154 (97.9%) |
+| seaborn | O | 5,633 | 20/20 (100%) | 9,006/9,006 (100.0%) |
+| seaborn | U | 2,662 | 7/15 (47%) | 859/4,651 (18.5%) |
+| transformers | O | 31,414 | 122/393 (31%) | 8,921/18,013 (49.5%) |
+| transformers | U | 49,288 | 200/373 (54%) | 12,113/17,679 (68.5%) |
+| pytorch | O | 39,707 | 55/142 (39%) | 46,336/89,385 (51.8%) |
+| pytorch | U | 25,772 | 58/71 (82%) | 6,585/6,937 (94.9%) |
+| tensorflow | O | 82,738 | 167/371 (45%) | 29,214/74,001 (39.5%) |
+| tensorflow | U | 12,714 | 160/160 (100%) | 6,443/6,443 (100.0%) |
+| **Total** | **O** | **384,377** | **520/1,157 (45%)** | **130,969/230,477 (56.8%)** |
+| **Total** | **U** | **205,507** | **667/864 (77%)** | **36,054/45,870 (78.6%)** |
 
 - **Remaining gaps** are due to rare usages, not to the crawl:
     - transformers O and tensorflow O: deprecated APIs that few public repositories call;

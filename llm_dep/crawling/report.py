@@ -74,6 +74,9 @@ def main():
                          "(original + kept samples)")
     ap.add_argument("--keep-extra", action="store_true",
                     help="keep samples of cells that BEFORE already filled (default: trim them)")
+    ap.add_argument("--trim-excess", action="store_true",
+                    help="after the acceptance pass, drop (newest first) each kept sample whose cells all stay at "
+                         "or above the target without it; applies to NEED / AFTER and the exported files")
     args = ap.parse_args()
 
     ev = Evolution(Path(args.data))
@@ -94,6 +97,21 @@ def main():
         samples[lib] = kept
     if dropped:
         print(f"trimmed samples of cells already filled by BEFORE: {dict(dropped)}")
+    if args.trim_excess:
+        # A kept sample may also add to cells already at their target: drop, newest first, every sample
+        # whose cells all stay at or above the target without it.
+        excess = collections.Counter()
+        for lib, ss in samples.items():
+            kept = []
+            for s in reversed(ss):
+                cells = cells_of(s["kind"], s["assignments"])
+                if all(quota.have(c) > quota.target[c[0]] for c in cells):
+                    quota.remove(cells)
+                    excess[lib] += 1
+                else:
+                    kept.append(s)
+            samples[lib] = kept[::-1]
+        print(f"trimmed samples beyond the target: {dict(excess)} (total {sum(excess.values())})")
     # Samples written before the signature branch existed carry no `assigned_by`: dependency branch.
     print(f"{'library':14} {'dependency O/U':>15} {'signature O/U':>15} {'(sig. dep-verified)':>20}")
     for lib, ss in samples.items():

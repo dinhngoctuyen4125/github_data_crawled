@@ -38,7 +38,7 @@ The original O/U samples are unevenly spread over library versions. `llm_dep/cra
         - *dependency*: the library version pinned in the repository's dependency files at that commit;
         - *signature*: every milestone whose API signature the call binds to.
     - Keep a sample only if it fills a cell still below its target. Duplicates of the original samples are skipped.
-- **Excess samples**: a kept crawled sample can also add to cells that are already at their target. Crawled samples whose every cell stays at or above its target without them are dropped from `{O,U}_all.json` (1,013 samples; TensorFlow is not capped at 500 for this step).
+- **Excess samples**: a kept crawled sample can also add to cells that are already at their target. Crawled samples whose every cell stays at or above its target without them are dropped, newest first (`report --trim-excess`; 1,013 samples; TensorFlow is not capped at 500 for this step).
 - **Version widening** (optional, `llm_dep/crawling/expand.py --max-steps 2`): the `versions` of some samples are widened by at most 2 adjacent milestones to fill short cells. No new samples are created. Not applied to the released data.
 - **Change severity** (`llm_dep/crawling/severity.py`): adds `change_severity` to each API change of `migration_evolution.json`:
     - *major*: name, access path or status changes (introduced, deprecated, removed, ...);
@@ -53,7 +53,7 @@ The original O/U samples are unevenly spread over library versions. `llm_dep/cra
     python -m llm_dep.crawling.run --libs numpy                                   # Sourcegraph, dependency versions
     python -m llm_dep.crawling.run --libs numpy --assign signature                # Sourcegraph, signature versions
     python -m llm_dep.crawling.run --libs numpy --source github --assign signature  # GitHub, signature versions
-    python -m llm_dep.crawling.report --export --min-target 50                    # merge into {O,U}_all.json
+    python -m llm_dep.crawling.report --export --trim-excess --min-target 50      # merge into {O,U}_all.json
     python -m llm_dep.crawling.expand --max-steps 2                               # optional -> {O,U}_expand.json (not used for the released data)
     python -m llm_dep.crawling.severity                                           # -> migration_evolution_modified.json
     ```

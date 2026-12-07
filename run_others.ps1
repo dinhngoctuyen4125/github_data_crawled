@@ -25,5 +25,5 @@ foreach ($lib in 'scipy', 'transformers', 'pytorch') {
 & $py -m llm_dep.crawling.run --libs pytorch @floor --assign signature @sg    # Sourcegraph, signature
 & $py -m llm_dep.crawling.run --libs pytorch @floor @gh                       # GitHub, signature
 
-# 3. NEED / AFTER, {O,U}_crawled.json, {O,U}_all.json (the excess trimming is not part of report.py yet)
-& $py -m llm_dep.crawling.report --export @floor
+# 3. NEED / AFTER, {O,U}_crawled.json, {O,U}_all.json, without the samples beyond the target
+& $py -m llm_dep.crawling.report --export --trim-excess @floor

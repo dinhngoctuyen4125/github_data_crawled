@@ -78,6 +78,10 @@ class Quota:
         for c in cells:
             self.filled[c] += 1
 
+    def remove(self, cells: Iterable[Cell]):
+        for c in cells:
+            self.filled[c] -= 1
+
     def cells(self, mid: int, kind: str):
         return [(mid, kind, ms) for ms in self.ev.paths[mid].milestones]
 

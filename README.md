@@ -27,7 +27,7 @@ The original O/U samples are unevenly spread over library versions. `llm_dep/cra
 
 ### Setup
 - **Unit of counting**: a *cell* = (mapping, O/U, milestone).
-    - Milestones are the library versions at which an API of the mapping changes in a way that affects how it is called, from `data/<lib>/migration_evolution.json` (629 milestones over the 145 mappings).
+    - Milestones are the library versions at which an API of the mapping changes in a way that affects how it is called, from `data/<lib>/migration_evolution.json` (573 milestones over the 145 mappings).
     - A cell is *feasible* when the API exists at that milestone.
 - **Target of a mapping**: max(50, largest O or U cell of the original data); O and U share it. TensorFlow is capped at 500.
 - **Crawling pipeline** (`llm_dep/crawling/run.py`):
@@ -38,7 +38,7 @@ The original O/U samples are unevenly spread over library versions. `llm_dep/cra
         - *dependency*: the library version pinned in the repository's dependency files at that commit;
         - *signature*: every milestone whose API signature the call binds to.
     - Keep a sample only if it fills a cell still below its target. Duplicates of the original samples are skipped.
-- **Excess samples**: a kept crawled sample can also add to cells that are already at their target. Crawled samples whose every cell stays at or above its target without them are left out of `{O,U}_all.json`, newest first (`report --trim-excess`; 1,004 samples; TensorFlow is not capped at 500 for this step). `{O,U}_crawled.json` keeps them.
+- **Excess samples**: a kept crawled sample can also add to cells that are already at their target. Crawled samples whose every cell stays at or above its target without them are left out of `{O,U}_all.json`, newest first (`report --trim-excess`; 993 samples; TensorFlow is not capped at 500 for this step). `{O,U}_crawled.json` keeps them.
 - **Version widening** (optional, `llm_dep/crawling/expand.py --max-steps 2`): the `versions` of some samples are widened by at most 2 adjacent milestones to fill short cells. No new samples are created. Not applied to the released data.
 - **Change severity** (`llm_dep/crawling/severity.py`): adds `change_severity` to each API change of `migration_evolution.json`:
     - *major*: name, access path or status changes (introduced, deprecated, removed, ...);
@@ -76,9 +76,9 @@ Each library folder `<lib>/` (`data/<lib>/` in this repository) contains:
 - `migration_evolution_modified.json`: the same with `change_severity` on each change.
 
 ### Results
-- **Samples**: 27,427 original + 21,972 crawled = **49,399** (O 27,471, U 21,928).
-- **Cells with at least one sample** (feasible cells): O 410 → 432 of 451; U 488 → **all 491**.
-- **Change severity**: 246 major, 551 moderate, 53 low (850 changes).
+- **Samples**: 27,427 original + 21,966 crawled = **49,393** (O 27,466, U 21,927).
+- **Cells with at least one sample** (feasible cells): O 357 → 379 of 398; U 439 → **all 442**.
+- **Change severity**: 254 major, 434 moderate, 49 low (737 changes).
 - **Coverage of the cells below target** in the original data (final O/U sets, without version widening, TensorFlow capped at 500):
     - `# Files processed`: distinct files searched and analyzed;
     - `Cells filled`: cells that reached their target;
@@ -90,20 +90,20 @@ Each library folder `<lib>/` (`data/<lib>/` in this repository) contains:
 | numpy | U | 48,072 | 7/7 (100%) | 55/55 (100.0%) |
 | pandas | O | 82,707 | 18/39 (46%) | 940/1,680 (56.0%) |
 | pandas | U | 31,109 | 45/45 (100%) | 1,860/1,860 (100.0%) |
-| scikit-learn | O | 74,323 | 13/15 (87%) | 5,261/6,059 (86.8%) |
-| scikit-learn | U | 6,316 | 15/15 (100%) | 200/200 (100.0%) |
+| scikit-learn | O | 74,323 | 12/13 (92%) | 4,433/4,832 (91.7%) |
+| scikit-learn | U | 6,316 | 14/14 (100%) | 199/199 (100.0%) |
 | scipy | O | 44,489 | 22/33 (67%) | 2,684/2,987 (89.9%) |
 | scipy | U | 29,574 | 39/43 (91%) | 2,301/2,441 (94.3%) |
 | seaborn | O | 5,633 | 11/12 (92%) | 4,596/5,180 (88.7%) |
 | seaborn | U | 2,662 | 6/9 (67%) | 381/1,828 (20.8%) |
-| transformers | O | 31,414 | 38/126 (30%) | 2,774/5,788 (47.9%) |
-| transformers | U | 49,288 | 76/144 (53%) | 4,543/6,824 (66.6%) |
-| pytorch | O | 39,707 | 33/54 (61%) | 11,889/17,870 (66.5%) |
-| pytorch | U | 25,772 | 23/29 (79%) | 1,860/1,973 (94.3%) |
-| tensorflow | O | 82,742 | 67/134 (50%) | 9,858/20,299 (48.6%) |
+| transformers | O | 31,414 | 25/84 (30%) | 1,751/3,872 (45.2%) |
+| transformers | U | 49,288 | 48/95 (51%) | 2,836/4,511 (62.9%) |
+| pytorch | O | 39,707 | 26/47 (55%) | 10,817/16,798 (64.4%) |
+| pytorch | U | 25,772 | 24/31 (77%) | 1,861/1,975 (94.2%) |
+| tensorflow | O | 82,742 | 66/133 (50%) | 9,819/20,260 (48.5%) |
 | tensorflow | U | 12,714 | 69/73 (95%) | 2,371/2,739 (86.6%) |
-| **Total** | **O** | **384,381** | **216/427 (51%)** | **50,997/72,858 (70.0%)** |
-| **Total** | **U** | **205,507** | **280/365 (77%)** | **13,571/17,920 (75.7%)** |
+| **Total** | **O** | **384,381** | **194/375 (52%)** | **48,035/68,604 (70.0%)** |
+| **Total** | **U** | **205,507** | **252/317 (79%)** | **11,864/15,608 (76.0%)** |
 
 - **Remaining gaps** are due to rare usages, not to the crawl:
     - transformers O and tensorflow O: deprecated APIs that few public repositories call;

@@ -9,9 +9,9 @@
 - Giải nén gói dữ liệu được gửi riêng vào thư mục gốc của repo, đúng các đường dẫn sau:
 
   ```text
-  data/pytorch/O_modified.json        data/pytorch/U_modified.json
-  data/tensorflow/O_modified.json     data/tensorflow/U_modified.json
-  data/transformers/O_modified.json   data/transformers/U_modified.json
+  data/pytorch/O_icse.json        data/pytorch/U_icse.json
+  data/tensorflow/O_icse.json     data/tensorflow/U_icse.json
+  data/transformers/O_icse.json   data/transformers/U_icse.json
   ```
 
   - Đây là dữ liệu gốc. Crawler đọc chúng để không lấy lại các hàm đã có.

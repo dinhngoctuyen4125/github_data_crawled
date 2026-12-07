@@ -8,15 +8,15 @@ from .evolution import LIBS, Evolution
 from .quota import PAIR, Quota, cells_of, parse_counts_md, table_row
 from .run import load_jsonl
 
-# Fields of the original samples ({O,U}_modified.json): the only ones kept in {O,U}_all.json.
+# Fields of the original samples ({O,U}_icse.json): the only ones kept in {O,U}_all.json.
 FIELDS = ["function", "source", "reference dict", "alias dict", "probing input", "deprecated api",
           "replacement api", "expected call", "category", "reference", "api_call", "versions"]
 
 
 def write_all(lib_dir: Path, kind: str, crawled: list):
-    """{kind}_all.json = the original {kind}_modified.json, unchanged, + the kept crawled samples reduced to
+    """{kind}_all.json = the original {kind}_icse.json, unchanged, + the kept crawled samples reduced to
     FIELDS. Rebuilt from scratch on every export, so added / trimmed samples and changed versions follow."""
-    src = lib_dir / f"{kind}_modified.json"
+    src = lib_dir / f"{kind}_icse.json"
     orig = json.load(open(src, encoding="utf-8")) if src.exists() else []
     seen = {s["function"] for s in orig}
     extra = []

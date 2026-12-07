@@ -64,7 +64,7 @@ class Crawler:
         self.seen_funcs: Set[str] = set()
         for lib in LIBS:            # never re-add functions already in the existing O/U sets
             for kind in "OU":
-                f = self.data / lib / f"{kind}_modified.json"
+                f = self.data / lib / f"{kind}_icse.json"
                 if f.exists():
                     self.seen_funcs |= {func_key(s["function"]) for s in json.load(open(f, encoding="utf-8"))}
         self.stats = collections.Counter()
@@ -114,6 +114,8 @@ class Crawler:
         try:
             for kind in self.args.kinds:
                 for target in self.ev.targets(lib, kind):
+                    if self.args.targets and target not in self.args.targets:
+                        continue
                     paths = [p for p in self.ev.paths_for(kind, target) if p.library == lib]
                     if not self._open(paths, kind):
                         continue
@@ -379,6 +381,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--libs", nargs="+", default=LIBS, choices=LIBS)
     ap.add_argument("--kinds", nargs="+", default=["O", "U"], choices=["O", "U"])
+    ap.add_argument("--targets", nargs="+", default=None,
+                    help="crawl only these target APIs (the deprecated API for O, the replacement API for U), "
+                         "e.g. tensorflow.mixed_precision.FixedLossScale; default: every target with open cells")
     ap.add_argument("--data", default="data")
     ap.add_argument("--before", default="manual_reviews/API_MIGRATION_COUNTS_BEFORE.md")
     ap.add_argument("--out", default="data", help="crawl outputs go to <out>/<lib>/crawl/")

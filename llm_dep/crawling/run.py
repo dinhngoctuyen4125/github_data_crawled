@@ -15,7 +15,7 @@ from typing import Dict, List, Optional, Set, Tuple
 from packaging.version import Version
 
 from . import net
-from .evolution import LIBS, USABLE, Evolution
+from .evolution import LIBS, USABLE, Evolution, original_samples
 from .extract import extract_sites, notebook_to_script
 from .github import GitHub
 from .github_search import GitHubSearch, gh_queries
@@ -64,7 +64,7 @@ class Crawler:
         self.seen_funcs: Set[str] = set()
         for lib in LIBS:            # never re-add functions already in the existing O/U sets
             for kind in "OU":
-                f = self.data / lib / f"{kind}_icse.json"
+                f = self.data / lib / original_samples(kind)
                 if f.exists():
                     self.seen_funcs |= {func_key(s["function"]) for s in json.load(open(f, encoding="utf-8"))}
         self.stats = collections.Counter()
@@ -381,7 +381,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--libs", nargs="+", default=LIBS, choices=LIBS)
     ap.add_argument("--kinds", nargs="+", default=["O", "U"], choices=["O", "U"])
-    ap.add_argument("--targets", nargs="+", default=None,
+    ap.add_argument("--targets", nargs="+",
                     help="crawl only these target APIs (the deprecated API for O, the replacement API for U), "
                          "e.g. tensorflow.mixed_precision.FixedLossScale; default: every target with open cells")
     ap.add_argument("--data", default="data")

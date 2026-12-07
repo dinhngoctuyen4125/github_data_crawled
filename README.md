@@ -27,7 +27,7 @@ The original O/U samples are unevenly spread over library versions. `llm_dep/cra
 
 ### Setup
 - **Unit of counting**: a *cell* = (mapping, O/U, milestone).
-    - Milestones are the library versions at which an API of the mapping changes, from `data/<lib>/migration_evolution.json`.
+    - Milestones are the library versions at which an API of the mapping changes in a way that affects how it is called, from `data/<lib>/migration_evolution.json` (644 milestones over the 145 mappings).
     - A cell is *feasible* when the API exists at that milestone.
 - **Target of a mapping**: max(50, largest O or U cell of the original data); O and U share it. TensorFlow is capped at 500.
 - **Crawling pipeline** (`llm_dep/crawling/run.py`):
@@ -38,11 +38,13 @@ The original O/U samples are unevenly spread over library versions. `llm_dep/cra
         - *dependency*: the library version pinned in the repository's dependency files at that commit;
         - *signature*: every milestone whose API signature the call binds to.
     - Keep a sample only if it fills a cell still below its target. Duplicates of the original samples are skipped.
-- **Version widening** (`llm_dep/crawling/expand.py --max-steps 2`): the `versions` of some samples are widened by at most 2 adjacent milestones to fill short cells. No new samples are created.
+- **Excess samples**: a kept crawled sample can also add to cells that are already at their target. Crawled samples whose every cell stays at or above its target without them are dropped from `{O,U}_all.json` (1,013 samples; TensorFlow is not capped at 500 for this step).
+- **Version widening** (optional, `llm_dep/crawling/expand.py --max-steps 2`): the `versions` of some samples are widened by at most 2 adjacent milestones to fill short cells. No new samples are created. Not applied to the released data.
 - **Change severity** (`llm_dep/crawling/severity.py`): adds `change_severity` to each API change of `migration_evolution.json`:
-    - *major*: name or access path changes (introduced, deprecated, removed, ...);
-    - *moderate*: signature changes;
-    - *low*: everything else.
+    - *major*: name, access path or status changes (introduced, deprecated, removed, ...);
+    - *moderate*: signature or call syntax changes (parameters added, removed, renamed, reordered, made keyword-only, ...);
+    - *low*: everything else (e.g., a default value changes);
+    - entries of type `active` (the API is present at the first milestone) are not changes: they get no severity and are not counted.
 
 ### Usage
 - Python 3.11 or 3.12; tokens `GITHUB_TOKEN` and `SRC_ACCESS_TOKEN` in `.env` (template `.env.example`).
@@ -52,10 +54,11 @@ The original O/U samples are unevenly spread over library versions. `llm_dep/cra
     python -m llm_dep.crawling.run --libs numpy --assign signature                # Sourcegraph, signature versions
     python -m llm_dep.crawling.run --libs numpy --source github --assign signature  # GitHub, signature versions
     python -m llm_dep.crawling.report --export --min-target 50                    # merge into {O,U}_all.json
-    python -m llm_dep.crawling.expand --max-steps 2                               # -> {O,U}_expand.json
+    python -m llm_dep.crawling.expand --max-steps 2                               # optional -> {O,U}_expand.json (not used for the released data)
     python -m llm_dep.crawling.severity                                           # -> migration_evolution_modified.json
     ```
 - Library flags: pandas `--infer-types`, transformers `--allow-from-pretrained`, tensorflow `--cap 500`.
+- `--targets API ...` limits a crawl to the given target APIs (the deprecated API for O, the replacement API for U).
 - Step-by-step instructions (in Vietnamese) can be found in `llm_dep/crawling/README.md`.
 
 ### Released Data
@@ -67,44 +70,44 @@ ds = load_dataset("tummitum/github_dataset", "numpy")
 ```
 
 Each library folder `<lib>/` (`data/<lib>/` in this repository) contains:
-- `O_expand.json`, `U_expand.json`: the final O/U sets, i.e., the original samples followed by the crawled ones, with widened `versions`.
+- `O_all.json`, `U_all.json`: the final O/U sets, i.e., the original samples followed by the crawled ones.
     - Each sample keeps the original format plus `versions`, the library versions it is valid for.
 - `migration_evolution.json`: milestones and API signatures of each mapping.
 - `migration_evolution_modified.json`: the same with `change_severity` on each change.
 
 ### Results
-- **Samples**: 27,427 original + 24,510 crawled = **51,937** (O 27,982, U 23,955).
-- **Cells with at least one sample**: O 1,080 → 1,152; U 1,281 → **all 1,292**.
-- **Change severity**: 961 major, 2,042 moderate, 2,486 low (5,489 changes).
-- **Coverage of the cells below target** in the original data (final O/U sets after version widening, TensorFlow capped at 500):
+- **Samples**: 27,427 original + 21,972 crawled = **49,399** (O 27,471, U 21,928).
+- **Cells with at least one sample** (feasible cells): O 434 → 456 of 475; U 491 → **all 494**.
+- **Change severity**: 233 major, 552 moderate, 112 low (897 changes).
+- **Coverage of the cells below target** in the original data (final O/U sets, without version widening, TensorFlow capped at 500):
     - `# Files processed`: distinct files searched and analyzed;
     - `Cells filled`: cells that reached their target;
     - `Fills / needed`: samples added to these cells, each counted up to the cell's need (target − original count).
 
 | Library | Set | # Files processed | Cells filled | Fills / needed |
 | ------- | --- | ----------------: | -----------: | -------------: |
-| numpy | O | 23,366 | 21/21 (100%) | 18,827/18,827 (100.0%) |
-| numpy | U | 48,072 | 12/12 (100%) | 75/75 (100.0%) |
-| pandas | O | 82,707 | 55/115 (48%) | 2,827/4,939 (57.2%) |
-| pandas | U | 31,109 | 105/105 (100%) | 4,381/4,381 (100.0%) |
-| scikit-learn | O | 74,323 | 33/33 (100%) | 11,601/11,601 (100.0%) |
-| scikit-learn | U | 6,316 | 39/39 (100%) | 550/550 (100.0%) |
-| scipy | O | 44,489 | 47/62 (76%) | 4,237/4,705 (90.1%) |
-| scipy | U | 29,574 | 86/89 (97%) | 5,048/5,154 (97.9%) |
-| seaborn | O | 5,633 | 20/20 (100%) | 9,006/9,006 (100.0%) |
-| seaborn | U | 2,662 | 7/15 (47%) | 859/4,651 (18.5%) |
-| transformers | O | 31,414 | 122/393 (31%) | 8,921/18,013 (49.5%) |
-| transformers | U | 49,288 | 200/373 (54%) | 12,113/17,679 (68.5%) |
-| pytorch | O | 39,707 | 55/142 (39%) | 46,336/89,385 (51.8%) |
-| pytorch | U | 25,772 | 58/71 (82%) | 6,585/6,937 (94.9%) |
-| tensorflow | O | 82,738 | 167/371 (45%) | 29,214/74,001 (39.5%) |
-| tensorflow | U | 12,714 | 160/160 (100%) | 6,443/6,443 (100.0%) |
-| **Total** | **O** | **384,377** | **520/1,157 (45%)** | **130,969/230,477 (56.8%)** |
-| **Total** | **U** | **205,507** | **667/864 (77%)** | **36,054/45,870 (78.6%)** |
+| numpy | O | 23,366 | 16/16 (100%) | 15,364/15,364 (100.0%) |
+| numpy | U | 48,072 | 9/9 (100%) | 62/62 (100.0%) |
+| pandas | O | 82,707 | 18/42 (43%) | 958/1,808 (53.0%) |
+| pandas | U | 31,109 | 48/48 (100%) | 1,985/1,985 (100.0%) |
+| scikit-learn | O | 74,323 | 13/15 (87%) | 5,261/6,059 (86.8%) |
+| scikit-learn | U | 6,316 | 16/16 (100%) | 207/207 (100.0%) |
+| scipy | O | 44,489 | 22/33 (67%) | 2,684/2,987 (89.9%) |
+| scipy | U | 29,574 | 40/43 (93%) | 2,425/2,531 (95.8%) |
+| seaborn | O | 5,633 | 11/12 (92%) | 4,596/5,180 (88.7%) |
+| seaborn | U | 2,662 | 6/9 (67%) | 381/1,828 (20.8%) |
+| transformers | O | 31,414 | 44/143 (31%) | 3,203/6,561 (48.8%) |
+| transformers | U | 49,288 | 78/140 (56%) | 4,642/6,622 (70.1%) |
+| pytorch | O | 39,707 | 33/55 (60%) | 11,889/17,908 (66.4%) |
+| pytorch | U | 25,772 | 23/29 (79%) | 1,860/1,973 (94.3%) |
+| tensorflow | O | 82,742 | 67/134 (50%) | 9,858/20,299 (48.6%) |
+| tensorflow | U | 12,714 | 69/73 (95%) | 2,371/2,739 (86.6%) |
+| **Total** | **O** | **384,381** | **224/450 (50%)** | **53,813/76,166 (70.7%)** |
+| **Total** | **U** | **205,507** | **289/367 (79%)** | **13,933/17,947 (77.6%)** |
 
 - **Remaining gaps** are due to rare usages, not to the crawl:
     - transformers O and tensorflow O: deprecated APIs that few public repositories call;
-    - 67 O cells of 9 mappings still have no sample, e.g., `tensorflow.compat.v1.to_complex64` and the `*LossScale` mappings;
+    - 19 O cells of 11 mappings still have no sample, e.g., `tensorflow.compat.v1.to_complex64`, the `*LossScale` mappings and `transformers.SEWForSequenceClassification.freeze_feature_extractor`;
     - seaborn U: users call `seaborn.despine` rather than `seaborn.utils.despine`.
 
 

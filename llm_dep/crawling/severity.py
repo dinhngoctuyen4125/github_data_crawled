@@ -6,6 +6,8 @@
 - moderate: names and paths are kept, but the signature changes.
 - low: names, paths and parameter structure are kept; only a default value changes, or nothing visible at the
   interface does.
+- `active` entries (the API is present at the first milestone) are not changes: they get no `change_severity`
+  and are not counted.
 
 The exact conditions per change type are in `severity()`.
 """
@@ -14,11 +16,15 @@ import collections
 import json
 import re
 from pathlib import Path
+from typing import Optional
 
 from .evolution import CALL_AFFECTING, LIBS
 
 MAJOR = {"introduced", "deprecated", "removed", "declared_method_added", "declared_method_removed"}
-MODERATE = CALL_AFFECTING - MAJOR - {"default_changed"}   # signature changes; default_changed is decided per change
+# Signature changes; default_changed is decided per change. positional_to_keyword_only is not in CALL_AFFECTING
+# (which also drives `--unchanged signature` placement) but is a signature change.
+MODERATE = CALL_AFFECTING - MAJOR - {"default_changed"} | {"positional_to_keyword_only"}
+NO_SEVERITY = {"active"}      # the API is present at the first milestone: a starting state, not a change
 LOW = {"implementation_changed", "source_path_changed", "error_message_changed", "class_bases_changed",
        "definition_kind_changed", "assignment_expression_changed", "assignment_targets_changed"}
 ANNOTATION = {"parameter_annotation_changed", "return_annotation_changed",
@@ -52,8 +58,11 @@ def _param_shape(method):
     return [(p["name"], p["kind"]) for p in method.get("parameters", [])]
 
 
-def severity(c: dict) -> str:
+def severity(c: dict) -> Optional[str]:
+    """Level of a change, None for the NO_SEVERITY types."""
     t, old, new = c["type"], c["old_value"], c["new_value"]
+    if t in NO_SEVERITY:
+        return None
     if t in MAJOR:
         return "major"
     if t in MODERATE:
@@ -107,9 +116,14 @@ def main():
         counts = collections.Counter()
         for mapping in evolution:
             for ms in mapping["milestones"]:
-                levels = [severity(c) for c in ms["changes"]]
-                counts.update(levels)
-                ms["changes"] = [_with_severity(c, lv) for c, lv in zip(ms["changes"], levels)]
+                changes = []
+                for c in ms["changes"]:
+                    lv = severity(c)
+                    if lv:
+                        counts[lv] += 1
+                        c = _with_severity(c, lv)
+                    changes.append(c)
+                ms["changes"] = changes
         with open(src.with_name("migration_evolution_modified.json"), "w", encoding="utf-8") as f:
             json.dump(evolution, f, indent=2, ensure_ascii=False)   # same layout as migration_evolution.json
             f.write("\n")

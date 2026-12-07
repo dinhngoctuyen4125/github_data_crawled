@@ -31,6 +31,11 @@ CALL_AFFECTING = {"parameter_added", "parameter_removed", "parameter_rename", "p
                   "introduced", "deprecated", "removed"}
 
 
+def original_samples(kind: str) -> str:
+    """File name of the original O/U samples of a library, under data/<lib>/."""
+    return f"{kind}_icse.json"
+
+
 def pypi_name(lib: str) -> str:
     return PYPI_NAME.get(lib, lib)
 

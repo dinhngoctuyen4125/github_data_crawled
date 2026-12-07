@@ -4,7 +4,7 @@ import collections
 import json
 from pathlib import Path
 
-from .evolution import LIBS, Evolution
+from .evolution import LIBS, Evolution, original_samples
 from .quota import PAIR, Quota, cells_of, parse_counts_md, table_row
 from .run import load_jsonl
 
@@ -16,7 +16,7 @@ FIELDS = ["function", "source", "reference dict", "alias dict", "probing input",
 def write_all(lib_dir: Path, kind: str, crawled: list):
     """{kind}_all.json = the original {kind}_icse.json, unchanged, + the kept crawled samples reduced to
     FIELDS. Rebuilt from scratch on every export, so added / trimmed samples and changed versions follow."""
-    src = lib_dir / f"{kind}_icse.json"
+    src = lib_dir / original_samples(kind)
     orig = json.load(open(src, encoding="utf-8")) if src.exists() else []
     seen = {s["function"] for s in orig}
     extra = []

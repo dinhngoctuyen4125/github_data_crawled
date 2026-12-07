@@ -4,7 +4,7 @@ import collections
 import json
 from pathlib import Path
 
-from .evolution import LIBS, Evolution
+from .evolution import LIBS, Evolution, original_samples
 from .signature import compatible
 
 
@@ -19,7 +19,7 @@ def main():
     ex = collections.defaultdict(list)
     for lib in LIBS:
         for kind in "OU":
-            samples = json.load(open(Path(args.data) / lib / f"{kind}_icse.json", encoding="utf-8"))
+            samples = json.load(open(Path(args.data) / lib / original_samples(kind), encoding="utf-8"))
             for i, s in enumerate(samples):
                 paths = [p for d in s["deprecated api"]
                          if (p := ev.by_deprecated.get(d)) and p.replacement_api == s["replacement api"]]

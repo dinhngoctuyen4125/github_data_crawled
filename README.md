@@ -38,7 +38,7 @@ The original O/U samples are unevenly spread over library versions. `llm_dep/cra
         - *dependency*: the library version pinned in the repository's dependency files at that commit;
         - *signature*: every milestone whose API signature the call binds to.
     - Keep a sample only if it fills a cell still below its target. Duplicates of the original samples are skipped.
-- **Excess samples**: a kept crawled sample can also add to cells that are already at their target. Crawled samples whose every cell stays at or above its target without them are dropped, newest first (`report --trim-excess`; 1,013 samples; TensorFlow is not capped at 500 for this step).
+- **Excess samples**: a kept crawled sample can also add to cells that are already at their target. Crawled samples whose every cell stays at or above its target without them are left out of `{O,U}_all.json`, newest first (`report --trim-excess`; 1,013 samples; TensorFlow is not capped at 500 for this step). `{O,U}_crawled.json` keeps them.
 - **Version widening** (optional, `llm_dep/crawling/expand.py --max-steps 2`): the `versions` of some samples are widened by at most 2 adjacent milestones to fill short cells. No new samples are created. Not applied to the released data.
 - **Change severity** (`llm_dep/crawling/severity.py`): adds `change_severity` to each API change of `migration_evolution.json`:
     - *major*: name, access path or status changes (introduced, deprecated, removed, ...);

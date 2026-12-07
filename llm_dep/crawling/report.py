@@ -75,8 +75,8 @@ def main():
     ap.add_argument("--keep-extra", action="store_true",
                     help="keep samples of cells that BEFORE already filled (default: trim them)")
     ap.add_argument("--trim-excess", action="store_true",
-                    help="after the acceptance pass, drop (newest first) each kept sample whose cells all stay at "
-                         "or above the target without it; applies to NEED / AFTER and the exported files")
+                    help="leave out of {O,U}_all.json and AFTER (newest first) each kept sample whose cells all "
+                         "stay at or above the target without it; {O,U}_crawled.json and NEED keep it")
     args = ap.parse_args()
 
     ev = Evolution(Path(args.data))
@@ -97,21 +97,6 @@ def main():
         samples[lib] = kept
     if dropped:
         print(f"trimmed samples of cells already filled by BEFORE: {dict(dropped)}")
-    if args.trim_excess:
-        # A kept sample may also add to cells already at their target: drop, newest first, every sample
-        # whose cells all stay at or above the target without it.
-        excess = collections.Counter()
-        for lib, ss in samples.items():
-            kept = []
-            for s in reversed(ss):
-                cells = cells_of(s["kind"], s["assignments"])
-                if all(quota.have(c) > quota.target[c[0]] for c in cells):
-                    quota.remove(cells)
-                    excess[lib] += 1
-                else:
-                    kept.append(s)
-            samples[lib] = kept[::-1]
-        print(f"trimmed samples beyond the target: {dict(excess)} (total {sum(excess.values())})")
     # Samples written before the signature branch existed carry no `assigned_by`: dependency branch.
     print(f"{'library':14} {'dependency O/U':>15} {'signature O/U':>15} {'(sig. dep-verified)':>20}")
     for lib, ss in samples.items():
@@ -126,22 +111,47 @@ def main():
     print(f"wrote {args.out}; remaining deficit (cap={args.cap}, min-target={args.min_target}) "
           f"{quota.total_deficit()}")
 
+    # {O,U}_all.json and AFTER: a kept sample may also add to cells already at their target; with --trim-excess,
+    # drop, newest first, every sample whose cells all stay at or above the target without it.
+    # {O,U}_crawled.json and NEED keep every kept sample.
+    in_all = dict(samples)
+    if args.trim_excess:
+        excess = collections.Counter()
+        for lib, ss in samples.items():
+            kept = []
+            for s in reversed(ss):
+                cells = cells_of(s["kind"], s["assignments"])
+                if all(quota.have(c) > quota.target[c[0]] for c in cells):
+                    quota.remove(cells)
+                    excess[lib] += 1
+                else:
+                    kept.append(s)
+            in_all[lib] = kept[::-1]
+        print(f"left out of {{O,U}}_all.json, beyond the target: {dict(excess)} (total {sum(excess.values())})")
+
     final = lambda c: str(quota.have(c)) if quota.feasible(c) else "-"
     with_max = lambda path, line: f"{line.rstrip()} (max BEFORE = {quota.max_before[path.mapping_id]})"
-    Path(args.after).write_text(rewrite_counts(before, ev, final, with_max), encoding="utf-8")
+    after = rewrite_counts(before, ev, final, with_max)
+    # The description is copied from BEFORE, which counts the original samples only.
+    src = "`U_icse.json` và `O_icse.json`."
+    if src in after:
+        after = after.replace(src, "`U_all.json` và `O_all.json` (mẫu gốc `*_icse.json` + mẫu crawl được giữ"
+                              + (", đã bỏ mẫu thừa" if args.trim_excess else "")
+                              + "); `-` là ô mà API không tồn tại ở version đó.", 1)
+    else:
+        print(f"warning: {args.after} keeps the description of {before.name} ({src!r} not found)")
+    Path(args.after).write_text(after, encoding="utf-8")
     print(f"wrote {args.after}")
 
     if args.export:
         for lib, ss in samples.items():
-            by_kind = collections.defaultdict(list)
-            for s in ss:
-                by_kind[s["kind"]].append(s)
             for kind in "OU":
+                crawled = [s for s in ss if s["kind"] == kind]
                 f = Path(args.crawl) / lib / f"{kind}_crawled.json"
                 f.parent.mkdir(parents=True, exist_ok=True)
-                json.dump(by_kind[kind], open(f, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
-                print(f"{f}: {len(by_kind[kind])} samples")
-                write_all(Path(args.data) / lib, kind, by_kind[kind])
+                json.dump(crawled, open(f, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+                print(f"{f}: {len(crawled)} samples")
+                write_all(Path(args.data) / lib, kind, [s for s in in_all[lib] if s["kind"] == kind])
 
 
 if __name__ == "__main__":

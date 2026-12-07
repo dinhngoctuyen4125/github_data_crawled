@@ -3,24 +3,27 @@ $py = "C:\Users\tuyen\AppData\Local\Programs\Python\Python311\python.exe"   # Py
 $floor = @('--min-target', '50')                     # the report must use the same floor as the crawl
 $sg = @('--search-limit', '5000', '--wait-on-block', '30')
 $gh = @('--source', 'github', '--assign', 'signature', '--gh-interval', '20') + $sg
-$tfl = @('--libs', 'tensorflow', '--cap', '500', '--cache', 'cache_tensorflow')
 # expand (--max-steps 2, {O,U}_all.json -> {O,U}_expand.json) is skipped here: run it by hand only when needed
+# Earlier steps (tf.mixed_precision targets, Sourcegraph #2, GitHub #3 of the other libraries) are done: see git history.
 
-# tf.mixed_precision.{Dynamic,Fixed}LossScale (O): never crawled before (their only cell, 2.4.0, was not open on the old path)
-$mp = @('tensorflow.mixed_precision.DynamicLossScale', 'tensorflow.mixed_precision.FixedLossScale')
-$tf = $tfl + @('--kinds', 'O', '--targets') + $mp
-& $py -m llm_dep.crawling.run @tf @floor @sg                       # Sourcegraph, dependency
-& $py -m llm_dep.crawling.run @tf @floor --assign signature @sg    # Sourcegraph, signature
-& $py -m llm_dep.crawling.run @tf @floor @gh                       # GitHub, signature
+# 1. Cache only (no new searches): re-evaluate every cached hit of the libraries whose milestones changed in the new
+#    evolution (scipy, transformers, pytorch). Hits already accepted are skipped; each cached search limit and branch.
+$libs = @{ 'scipy' = @(); 'transformers' = @('--allow-from-pretrained'); 'pytorch' = @() }
+$branches = @(@(), @('--assign', 'signature'), @('--source', 'github', '--assign', 'signature'))
+foreach ($lib in 'scipy', 'transformers', 'pytorch') {
+    $extra = $libs[$lib]
+    foreach ($limit in '2000', '5000') {
+        foreach ($branch in $branches) {
+            & $py -m llm_dep.crawling.run --libs $lib @extra @floor --search-limit $limit @branch --reprocess --cached-only
+        }
+    }
+}
 
-# Sourcegraph #2 first: queries the signature branch never ran (transformers: #1 only, at limit 2000; tensorflow: targets not reached)
-& $py -m llm_dep.crawling.run --libs transformers --allow-from-pretrained @floor --assign signature @sg   # #2
-& $py -m llm_dep.crawling.run @tfl @floor --assign signature @sg   # #2
-& $py -m llm_dep.crawling.report --export @floor
+# 2. pytorch: last crawled before the 50 floor existed, so the raised mappings (torch.lu, torch.lu_solve,
+#    torch.btriunpack -> torch.lu_unpack, register_module_backward_hook, ...) were never searched.
+& $py -m llm_dep.crawling.run --libs pytorch @floor @sg                       # Sourcegraph, dependency
+& $py -m llm_dep.crawling.run --libs pytorch @floor --assign signature @sg    # Sourcegraph, signature
+& $py -m llm_dep.crawling.run --libs pytorch @floor @gh                       # GitHub, signature
 
-# GitHub #3 (~2-3 queries/hour under the current rate limit), highest yield per query first
-& $py -m llm_dep.crawling.run --libs scipy @floor @gh                                               # #3
-& $py -m llm_dep.crawling.run --libs transformers --allow-from-pretrained @floor @gh                # #3
-& $py -m llm_dep.crawling.run @tfl @floor @gh                                                      # #3
-& $py -m llm_dep.crawling.run --libs pandas scikit-learn --infer-types @floor @gh                   # #3, --infer-types only acts on pandas
+# 3. NEED / AFTER, {O,U}_crawled.json, {O,U}_all.json (the excess trimming is not part of report.py yet)
 & $py -m llm_dep.crawling.report --export @floor

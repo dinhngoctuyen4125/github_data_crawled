@@ -4,7 +4,7 @@ This is the replication package for ASE submission #1438, titled *LLMs Meet Libr
 ## Contents
 - `llm_dep`: the folder of source code for study and mitigation approaches
 - All data and results of the original study are available at [figshare](https://figshare.com/s/e8de860d8fc2ec0541d2)
-- The extended dataset (see [Dataset Extension](#dataset-extension)) is available at [Hugging Face](https://huggingface.co/datasets/tummitum/github_dataset)
+- The extended dataset (see [Dataset Extension](#dataset-extension)) is available at [Hugging Face](https://huggingface.co/datasets/tummitum/github_code_dataset)
 
 ### Original Study
 - **API mappings**: 145 deprecated → replacement API mappings over 8 libraries, listed in [Appendix](#appendix).
@@ -62,11 +62,11 @@ The original O/U samples are unevenly spread over library versions. `llm_dep/cra
 - Step-by-step instructions (in Vietnamese) can be found in `llm_dep/crawling/README.md`.
 
 ### Released Data
-The extended dataset is available at [Hugging Face](https://huggingface.co/datasets/tummitum/github_dataset), one config per library with splits `outdated` and `up_to_dated`:
+The extended dataset is available at [Hugging Face](https://huggingface.co/datasets/tummitum/github_code_dataset), one config per library with splits `outdated` and `up_to_dated`:
 
 ```python
 from datasets import load_dataset
-ds = load_dataset("tummitum/github_dataset", "numpy")
+ds = load_dataset("tummitum/github_code_dataset", "numpy")
 ```
 
 Each library folder `<lib>/` (`data/<lib>/` in this repository) contains:
